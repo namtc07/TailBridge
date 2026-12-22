@@ -74,5 +74,12 @@ npm run tauri build
 
 ## GitHub Actions CI/CD
 
-- **`ci.yml`:** Chạy trên push/PR vào `main` (`npm ci`, `npx tsc --noEmit`, `npm run build`, `cargo test -p tailbridge-core`).
-- **`release.yml`:** Chạy khi push tag `v*` hoặc `workflow_dispatch` trên ma trận `macos-latest`, `ubuntu-22.04`, `windows-latest` để tạo bản nháp release kèm `.dmg`, `.deb`, `.AppImage`, `.msi`/`.exe`.
+- **`ci.yml`:** Chạy tự động khi push/PR vào `main` (`npm ci`, `npx tsc --noEmit`, `npm run build`, `cargo test -p tailbridge-core`).
+- **`release.yml` (Build & Release Multi-OS):** Ma trận 4 bản build:
+  - **macOS Apple Silicon (arm64):** `aarch64-apple-darwin` (`.dmg`, `.app`)
+  - **macOS Intel (x64):** `x86_64-apple-darwin` (`.dmg`, `.app`)
+  - **Ubuntu Linux (x64):** `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`)
+  - **Windows (x64):** `windows-latest` (`.msi`, `-setup.exe`)
+  - **Cách chạy:**
+    - Vào tab **Actions → Build & Release (Multi-OS) → Run workflow**: để `create_release` tắt để chỉ build & tải file cài đặt trong mục **Artifacts**, hoặc bật để tạo **Draft Release**.
+    - Hoặc đẩy tag phiên bản (vd: `git tag v0.1.0 && git push origin v0.1.0`) để tự động tạo **Draft Release** kèm đủ file cài đặt.

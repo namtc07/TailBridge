@@ -1,26 +1,62 @@
-name: Release
+name: Build & Release (Multi-OS)
 
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Tạo GitHub Draft Release kèm file cài đặt (tắt nếu chỉ muốn tải Artifacts)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build-tauri:
+    name: Build (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - label: macOS Apple Silicon (arm64)
+            platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin"
+            artifact_name: tailbridge-macos-arm64
+            artifact_paths: |
+              target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+              target/aarch64-apple-darwin/release/bundle/macos/*.app
+
+          - label: macOS Intel (x64)
+            platform: macos-latest
+            rust_target: x86_64-apple-darwin
+            args: "--target x86_64-apple-darwin"
+            artifact_name: tailbridge-macos-x64
+            artifact_paths: |
+              target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+              target/x86_64-apple-darwin/release/bundle/macos/*.app
+
+          - label: Ubuntu Linux (x64)
+            platform: ubuntu-22.04
+            rust_target: ""
             args: ""
-          - platform: ubuntu-22.04
+            artifact_name: tailbridge-linux-x64
+            artifact_paths: |
+              target/release/bundle/deb/*.deb
+              target/release/bundle/rpm/*.rpm
+              target/release/bundle/appimage/*.AppImage
+
+          - label: Windows (x64)
+            platform: windows-latest
+            rust_target: ""
             args: ""
-          - platform: windows-latest
-            args: ""
+            artifact_name: tailbridge-windows-x64
+            artifact_paths: |
+              target/release/bundle/msi/*.msi
+              target/release/bundle/nsis/*.exe
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -35,9 +71,13 @@ jobs:
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -52,22 +92,40 @@ jobs:
             libxdo-dev \
             libssl-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            patchelf
 
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
       - name: Run tailbridge-core tests
         run: cargo test -p tailbridge-core
 
+      - name: Build Tauri app (Artifacts only)
+        if: github.event_name == 'workflow_dispatch' && inputs.create_release == false
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.create_release == false
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_paths }}
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Build & publish draft release
+        if: github.event_name == 'push' || inputs.create_release == true
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
           releaseName: "TailBridge v__VERSION__"
-          releaseBody: "Bản dựng tự động TailBridge đa nền tảng (macOS, Ubuntu Linux, Windows)."
+          releaseBody: "Bản dựng tự động TailBridge đa nền tảng (macOS arm64/x64, Ubuntu Linux x64, Windows x64)."
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
